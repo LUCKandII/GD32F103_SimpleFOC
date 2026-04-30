@@ -38,34 +38,19 @@ OF SUCH DAMAGE.
 #include "gd32f10x.h"
 
 /* 按键引脚定义:
-   使用3个GPIO引脚配置为外部中断模式:
+   使用GPIO引脚配置为外部中断模式:
 
-   按键1 (KEY1):
-   - GPIO: PB0
-   - EXTI Line: EXTI_0
-   - 中断向量: EXTI0_IRQn
-
-   按键2 (KEY2):
-   - GPIO: PB1
-   - EXTI Line: EXTI_1
-   - 中断向量: EXTI1_IRQn
-
-   按键3 (KEY3):
+   按键 (KEY1):
    - GPIO: PB2
    - EXTI Line: EXTI_2
    - 中断向量: EXTI2_IRQn
 
-   注意: 按键按下时通常为低电平(接地),需要配置上拉电阻 */
+   注意: 按键按下时通常为低电平(接地),需要配置上拉电阻
+   注意: PB2曾用于V_C电压采样，现已移至PA6，PB2专用作按钮 */
 
 /* 按键端口和引脚定义 */
 #define KEY1_PORT          GPIOB
-#define KEY1_PIN           GPIO_PIN_0
-
-#define KEY2_PORT          GPIOB
-#define KEY2_PIN           GPIO_PIN_1
-
-#define KEY3_PORT          GPIOB
-#define KEY3_PIN           GPIO_PIN_2
+#define KEY1_PIN           GPIO_PIN_2
 
 /* 按键中断模式定义 */
 typedef enum {

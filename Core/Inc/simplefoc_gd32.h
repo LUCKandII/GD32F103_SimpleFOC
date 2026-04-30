@@ -19,30 +19,30 @@
 #define GD32_MAX_PWM_FREQ     50000U      /* 最大PWM频率 */
 
 /* 定时器角色定义（按README） */
-#define TIMER_MAIN_PWM        TIMER1      /* 6路互补PWM + 死区 */
+#define TIMER_MAIN_PWM        TIMER0      /* 6路互补PWM + 死区 */
 #define TIMER_COMMUTATION      TIMER14     /* 六步换相时序 */
 #define TIMER_CONTROL_LOOP     TIMER6      /* 10kHz主循环 */
 #define TIMER_UTILITY         TIMER2      /* 微秒延时 */
 #define TIMER_INTERVAL        TIMER17     /* 毫秒间隔 */
-#define TIMER_INPUT_CAPTURE    TIMER3      /* DShot + DMA */
+#define TIMER_INPUT_CAPTURE    TIMER2      /* DShot on PA0 (TIM2_CH0) */
 
-/* GD32 PWM引脚定义 */
-#define PWM_PH_A_HIGH         GPIO_PIN_8   /* PA8: TIMER1_CH1 */
-#define PWM_PH_A_LOW          GPIO_PIN_13  /* PB13: TIMER1_CH1N */
-#define PWM_PH_B_HIGH         GPIO_PIN_9   /* PA9: TIMER1_CH2 */
-#define PWM_PH_B_LOW          GPIO_PIN_14  /* PB14: TIMER1_CH2N */
-#define PWM_PH_C_HIGH         GPIO_PIN_10  /* PA10: TIMER1_CH3 */
-#define PWM_PH_C_LOW          GPIO_PIN_15  /* PB15: TIMER1_CH3N */
+/* GD32 PWM引脚定义 - TIMER0 高级定时器 */
+#define PWM_PH_A_HIGH         GPIO_PIN_8   /* PA8: TIMER0_CH0 - Phase A High */
+#define PWM_PH_A_LOW          GPIO_PIN_7   /* PA7: TIMER0_CH0_ON - Phase A Low (ON gate) */
+#define PWM_PH_B_HIGH         GPIO_PIN_9   /* PA9: TIMER0_CH1 - Phase B High */
+#define PWM_PH_B_LOW          GPIO_PIN_0   /* PB0: TIMER0_CH1_ON - Phase B Low (ON gate) */
+#define PWM_PH_C_HIGH         GPIO_PIN_10  /* PA10: TIMER0_CH2 - Phase C High */
+#define PWM_PH_C_LOW          GPIO_PIN_1   /* PB1: TIMER0_CH2_ON - Phase C Low (ON gate) */
 
-/* ADC通道定义 */
-#define ADC_PH_A_CURRENT      ADC_CHANNEL_1  /* PA1: ADC1_IN1 */
-#define ADC_PH_B_CURRENT      ADC_CHANNEL_2  /* PA2: ADC1_IN2 */
-#define ADC_PH_C_CURRENT      ADC_CHANNEL_3  /* PA3: ADC1_IN3 */
-#define ADC_PH_A_VOLTAGE      ADC_CHANNEL_4  /* PA4: ADC1_IN4 */
-#define ADC_PH_B_VOLTAGE      ADC_CHANNEL_5  /* PA5: ADC1_IN5 */
-#define ADC_PH_C_VOLTAGE      ADC_CHANNEL_6  /* PA6: ADC1_IN6 */
-#define ADC_VBUS              ADC_CHANNEL_7  /* PA7: ADC1_IN7 */
-#define ADC_TEMP              ADC_CHANNEL_8  /* PB0: ADC1_IN8 */
+/* ADC通道定义 - 使用ADC1 */
+#define ADC_PH_A_CURRENT      ADC_CHANNEL_2  /* PA2: ADC1_IN2 - I_A low-side */
+#define ADC_PH_B_CURRENT      ADC_CHANNEL_3  /* PA3: ADC1_IN3 - I_B low-side */
+#define ADC_PH_C_CURRENT      ADC_CHANNEL_6  /* PA6: ADC1_IN6 - I_C (或通过基尔霍夫计算) */
+#define ADC_PH_A_VOLTAGE      ADC_CHANNEL_4  /* PA4: ADC1_IN4 - V_A */
+#define ADC_PH_B_VOLTAGE      ADC_CHANNEL_5  /* PA5: ADC1_IN5 - V_B */
+#define ADC_PH_C_VOLTAGE      ADC_CHANNEL_6  /* PA6: ADC1_IN6 - V_C */
+#define ADC_VBUS              ADC_CHANNEL_1  /* PA1: ADC1_IN1 - VBUS */
+#define ADC_TEMP              ADC_CHANNEL_0  /* PA0: ADC1_IN0 - Temp (备用) */
 
 /* GD32驱动器参数结构体 */
 typedef struct GD32DriverParams {
@@ -71,14 +71,14 @@ typedef struct GD32InputCaptureParams {
 
 /* ADC采样结果结构体（FOC用） */
 typedef struct GD32ADCSamples {
-    uint16_t phase_a_current;      /* PA1 - I_A */
-    uint16_t phase_b_current;      /* PA2 - I_B */
-    uint16_t phase_c_current;      /* PA3 - I_C */
+    uint16_t phase_a_current;      /* PA2 - I_A low-side */
+    uint16_t phase_b_current;      /* PA3 - I_B low-side */
+    uint16_t phase_c_current;      /* PA6 - I_C (或基尔霍夫计算) */
     uint16_t phase_a_voltage;      /* PA4 - V_A */
     uint16_t phase_b_voltage;      /* PA5 - V_B */
     uint16_t phase_c_voltage;      /* PA6 - V_C */
-    uint16_t vbus;                /* PA7 - V_BUS */
-    uint16_t temperature;         /* PB0 - Temp */
+    uint16_t vbus;                /* PA1 - V_BUS */
+    uint16_t temperature;         /* PA0 - Temp (备用) */
 } GD32ADCSamples;
 
 /* 函数声明 --------------------------------------------------------------*/
@@ -98,6 +98,8 @@ void gd32_set_pwm_frequency(uint32_t freq_hz);
 uint16_t gd32_get_timer_period(void);
 
 /* ADC配置函数 - 实现 current_sense/hardware_api.h */
+void gd32_adc_basic_init(void);
+void gd32_adc_full_init(void);
 void* _configureADCInline(const void *driver_params,
                           const int pinA, const int pinB, const int pinC);
 
@@ -145,5 +147,10 @@ void gd32_commutation_step(uint8_t step);
 void gd32_advance_commutation(void);
 uint8_t gd32_get_commutation_step(void);
 void gd32_bemf_commutation(uint8_t bemf_a, uint8_t bemf_b, uint8_t bemf_c);
+
+/* UART VBUS发送功能 - 双闭环模式使用 */
+void gd32_uart_init(uint32_t baudrate);
+void gd32_uart_vbus_send(float vbus_voltage);
+float gd32_adc_read_vbus(void);
 
 #endif /* SIMPLEFOC_GD32_H */

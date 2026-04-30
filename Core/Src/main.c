@@ -7,15 +7,18 @@
     2. 速度环（中环）：PI控制器，输入目标速度，输出目标电压
     3. 电流环（内环）：六步换相电压控制
 
+    支持双模式切换：
+    - CONTROL_MODE_TORQUE_CURRENT: 三闭环模式，PA2/PA3为ADC电流采样
+    - CONTROL_MODE_VELOCITY: 双闭环模式，PA2/PA3为UART发送VBUS数据
+
     硬件配置：
-    - TIM1: 6路互补PWM输出（25kHz）
+    - TIM0: 6路互补PWM输出（25kHz）
     - TIM6: 10kHz控制循环
     - PA15/PB3: 编码器AB相输入（外部中断计数）
-    - PA8/PB13: Phase A (CH1/CH1N)
-    - PA9/PB14: Phase B (CH2/CH2N)
-    - PA10/PB15: Phase C (CH3/CH3N)
+    - PA8/PA9/PA10: Phase A/B/C High side
+    - PA7/PB0/PB1: Phase A/B/C Low side ON gate
 
-    \version 2026-04-26, V2.0
+    \version 2026-04-29, V2.1
 */
 
 /*
@@ -24,6 +27,7 @@
 
 #include <stdint.h>
 #include <math.h>
+#include <stdio.h>
 #include "main.h"
 #include "systick.h"
 #include "gpio.h"
@@ -121,6 +125,34 @@ static PI_Controller g_cur_pi = {
 /* 控制输出 */
 static volatile float g_target_velocity = 0.0f;    /* 速度环目标 */
 static volatile float g_target_voltage = 0.0f;     /* 电压输出 */
+
+/* 控制模式变量 - 默认三闭环模式 */
+static ControlMode_TypeDef g_control_mode = CONTROL_MODE_TORQUE_CURRENT;
+
+/*!
+    \brief      获取当前控制模式
+    \param[in]  无
+    \param[out] 无
+    \retval     当前控制模式
+*/
+ControlMode_TypeDef get_control_mode(void)
+{
+    return g_control_mode;
+}
+
+/*!
+    \brief      设置控制模式
+    \param[in]  mode: 目标控制模式
+    \param[out] 无
+    \retval     无
+    \note       运行时切换控制模式
+                CONTROL_MODE_TORQUE_CURRENT: 三闭环，启用ADC电流采样
+                CONTROL_MODE_VELOCITY: 双闭环，启用UART发送VBUS
+*/
+void set_control_mode(ControlMode_TypeDef mode)
+{
+    g_control_mode = mode;
+}
 
 /*============================================================================
  * 函数声明
@@ -222,6 +254,7 @@ void TIM6_IRQHandler(void)
     static uint16_t commutation_timer = 0;
     static uint16_t vel_timer = 0;
     static uint16_t pos_timer = 0;
+    static uint16_t uart_timer = 0;
 
     static float dt_vel = 1.0f / VEL_CONTROL_HZ;
     static float dt_pos = 1.0f / POS_CONTROL_HZ;
@@ -230,35 +263,37 @@ void TIM6_IRQHandler(void)
     timer_interrupt_flag_clear(TIMER6, TIMER_INT_UP);
 
     /*============================================================================
-     * 10kHz / 6 = 约1.67kHz 换相/FOC控制
+     * 10kHz / 6 = 约1.67kHz 换相/FOC控制 - 仅在三闭环模式启用
      *============================================================================*/
-    commutation_timer++;
-    if (commutation_timer >= (10000 / COMMUTATION_HZ)) {
-        commutation_timer = 0;
+    if (g_control_mode == CONTROL_MODE_TORQUE_CURRENT) {
+        commutation_timer++;
+        if (commutation_timer >= (10000 / COMMUTATION_HZ)) {
+            commutation_timer = 0;
 
 #if USE_MODULATION == MODULATION_TYPE_VAL_SIX_STEP
-        /* 六步换向模式 */
-        int32_t elec_angle = get_electrical_angle();
-        uint8_t target_step = (uint8_t)((elec_angle * 6) / COUNTS_PER_REV);
-        target_step = target_step % 6;
-        set_phase_voltage(target_step, g_target_voltage);
+            /* 六步换向模式 */
+            int32_t elec_angle = get_electrical_angle();
+            uint8_t target_step = (uint8_t)((elec_angle * 6) / COUNTS_PER_REV);
+            target_step = target_step % 6;
+            set_phase_voltage(target_step, g_target_voltage);
 
 #else
-        /* SPWM/SVPWM模式 - 简化FOC（仅Uq控制） */
-        int32_t elec_angle = get_electrical_angle();
-        float angle_el = (float)elec_angle * (2.0f * 3.1415926f) / (float)COUNTS_PER_REV;
+            /* SPWM/SVPWM模式 - 简化FOC（仅Uq控制） */
+            int32_t elec_angle = get_electrical_angle();
+            float angle_el = (float)elec_angle * (2.0f * 3.1415926f) / (float)COUNTS_PER_REV;
 
-        /* Uq = 目标电压，Ud = 0（简化FOC） */
-        float Uq = g_target_voltage;
-        float Ualpha = Uq * cosf(angle_el);
-        float Ubeta = Uq * sinf(angle_el);
+            /* Uq = 目标电压，Ud = 0（简化FOC） */
+            float Uq = g_target_voltage;
+            float Ualpha = Uq * cosf(angle_el);
+            float Ubeta = Uq * sinf(angle_el);
 
-        modulation_foc_set(Ualpha, Ubeta, g_modulation.voltage_limit);
+            modulation_foc_set(Ualpha, Ubeta, g_modulation.voltage_limit);
 #endif
+        }
     }
 
     /*============================================================================
-     * 10kHz / 10 = 1kHz 速度环控制
+     * 10kHz / 10 = 1kHz 速度环控制 - 双闭环和三闭环都启用
      *============================================================================*/
     vel_timer++;
     if (vel_timer >= (10000 / VEL_CONTROL_HZ)) {
@@ -272,7 +307,7 @@ void TIM6_IRQHandler(void)
     }
 
     /*============================================================================
-     * 10kHz / 100 = 100Hz 位置环控制
+     * 10kHz / 100 = 100Hz 位置环控制 - 双闭环和三闭环都启用
      *============================================================================*/
     pos_timer++;
     if (pos_timer >= (10000 / POS_CONTROL_HZ)) {
@@ -288,6 +323,18 @@ void TIM6_IRQHandler(void)
         /* 将位置环输出作为速度环目标 */
         g_vel_pi.target = g_target_velocity;
     }
+
+    /*============================================================================
+     * UART VBUS发送 - 仅在双闭环模式，每100ms发送一次
+     *============================================================================*/
+    if (g_control_mode == CONTROL_MODE_VELOCITY) {
+        uart_timer++;
+        if (uart_timer >= 1000) {  /* 10kHz / 1000 = 10Hz (100ms) */
+            uart_timer = 0;
+            float vbus = gd32_adc_read_vbus();
+            gd32_uart_vbus_send(vbus);
+        }
+    }
 }
 
 /*============================================================================
@@ -298,8 +345,21 @@ int main(void)
     /* 配置Systick定时器 */
     systick_config();
 
-    /* 配置GPIO（LED等） */
+    /* 配置基础GPIO（LED等） */
     gpio_config();
+
+    /* 根据控制模式配置ADC/UART
+       - 三闭环模式(CONTROL_MODE_TORQUE_CURRENT): PA2/PA3作为ADC电流采样
+       - 双闭环模式(CONTROL_MODE_VELOCITY): PA2/PA3作为UART_TX/RX */
+    if (get_control_mode() == CONTROL_MODE_VELOCITY) {
+        /* 双闭环模式：配置PA2/PA3为UART，然后初始化基础ADC（仅VBUS） */
+        gpio_config_uart();
+        gd32_uart_init(115200);
+        gd32_adc_basic_init();  /* 仅初始化PA1用于VBUS采样 */
+    } else {
+        /* 三闭环模式：初始化完整ADC（PA1-6全部通道） */
+        gd32_adc_full_init();
+    }
 
     /* 初始化编码器（根据USE_ENCODER宏自动选择） */
     g_encoder.init();
@@ -330,7 +390,7 @@ int main(void)
 
     /* 主循环 - 可在此调整目标位置 */
     while(1) {
-        /* PA0翻转指示运行状态 */
+        /* PB9翻转指示运行状态 */
         gpio_toggle_level(0);
 
         /* 每5秒切换目标位置（演示用） */

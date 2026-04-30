@@ -3,17 +3,19 @@
     \brief   编码器抽象层头文件 - 统一接口
 
     提供统一的编码器接口，支持多种编码器类型：
-    - TLE5012B SPI磁编
-    - 增量式ABZ编码器
+    - TLE5012B SPI磁编（默认）
+    - 增量式ABZ编码器（已禁用，因与TLE5012B SPI引脚冲突）
 
     使用说明：
     1. 仅在本文件中修改 USE_ENCODER 宏选择编码器类型
     2. main.c 无需定义 USE_ENCODER，自动从本文件获取
 
+    \note 增量编码器已禁用：PA15/PB3被SPI0(TLE5012B)占用
+
     \code
     // 选择编码器类型（仅修改此处）
     #define USE_ENCODER  ENCODER_TYPE_TLE5012B     // TLE5012B SPI磁编
-    // #define USE_ENCODER  ENCODER_TYPE_INCREMENTAL  // 增量式ABZ编码器
+    // #define USE_ENCODER  ENCODER_TYPE_INCREMENTAL  // 增量式ABZ编码器（已禁用）
     \endcode
 */
 
@@ -27,7 +29,7 @@
  *============================================================================*/
 /*! TLE5012B SPI磁编 - 通过SPI读取绝对角度值，分辨率15bit (0-32767) */
 #define ENCODER_TYPE_VAL_TLE5012B     1
-/*! 增量式ABZ编码器 - 通过TIM2编码器模式读取，分辨率由编码器线数决定 */
+/*! 增量式ABZ编码器 - 已禁用（PA15/PB3与SPI0冲突） */
 #define ENCODER_TYPE_VAL_INCREMENTAL  2
 
 /*! 当前使用的编码器类型 - 修改此行切换编码器 */

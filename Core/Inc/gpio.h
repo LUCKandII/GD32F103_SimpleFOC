@@ -45,14 +45,14 @@ OF SUCH DAMAGE.
    - GPIOD: 通用I/O (部分型号) */
 
 /* 5个GPIO输出通道定义:
-   - GPIO_CH0: PA0  (也可用作TIMER0_CH0, TIMER1_CH0, ADC0_IN0)
-   - GPIO_CH1: PA1  (也可用作TIMER0_CH1, TIMER1_CH1, ADC0_IN1)
-   - GPIO_CH2: PA2  (也可用作TIMER0_CH2, TIMER1_CH2, ADC0_IN2)
-   - GPIO_CH3: PA3  (也可用作TIMER0_CH3, TIMER1_CH3, ADC0_IN3)
-   - GPIO_CH4: PA4  (也可用作SPI0_NSS, ADC0_IN4) */
+   - GPIO_CH0: PB9  (LED指示灯，已从PA0迁移)
+   - GPIO_CH1: PA1  (也可用作ADC1_IN1, VBUS)
+   - GPIO_CH2: PA2  (也可用作TIMER2_CH0, DShot输入, ADC1_IN2)
+   - GPIO_CH3: PA3  (也可用作ADC1_IN3)
+   - GPIO_CH4: PB5  (迁移自PA4，用于避免与SPI0_NSS冲突) */
 
-#define GPIO_CH0_PORT     GPIOA
-#define GPIO_CH0_PIN      GPIO_PIN_0
+#define GPIO_CH0_PORT     GPIOB
+#define GPIO_CH0_PIN      GPIO_PIN_9   /* LED on PB9 */
 
 #define GPIO_CH1_PORT     GPIOA
 #define GPIO_CH1_PIN      GPIO_PIN_1
@@ -63,16 +63,16 @@ OF SUCH DAMAGE.
 #define GPIO_CH3_PORT     GPIOA
 #define GPIO_CH3_PIN      GPIO_PIN_3
 
-#define GPIO_CH4_PORT     GPIOA
-#define GPIO_CH4_PIN      GPIO_PIN_4
+#define GPIO_CH4_PORT     GPIOB
+#define GPIO_CH4_PIN      GPIO_PIN_5
 
 /* GPIO引脚号定义数组 - 方便遍历操作 */
-#define GPIO_PINS         {GPIO_PIN_0, GPIO_PIN_1, GPIO_PIN_2, GPIO_PIN_3, GPIO_PIN_4}
-#define GPIO_PORT_CH0     GPIOA
+#define GPIO_PINS         {GPIO_PIN_9, GPIO_PIN_1, GPIO_PIN_2, GPIO_PIN_3, GPIO_PIN_5}
+#define GPIO_PORT_CH0     GPIOB
 #define GPIO_PORT_CH1     GPIOA
 #define GPIO_PORT_CH2     GPIOA
 #define GPIO_PORT_CH3     GPIOA
-#define GPIO_PORT_CH4     GPIOA
+#define GPIO_PORT_CH4     GPIOB
 
 /* GPIO初始化函数 - 初始化5个GPIO通道为推挽输出模式
    - 模式: 推挽输出
@@ -88,5 +88,9 @@ void gpio_set_level(uint8_t channel, uint8_t level);
 /* GPIO电平翻转函数 - 翻转指定通道输出电平
    \param[in] channel: GPIO通道号 (0-4) */
 void gpio_toggle_level(uint8_t channel);
+
+/* GPIO UART配置函数 - 配置PA2/PA3为USART2_TX/RX（用于双闭环模式）
+   双闭环模式下PA2/PA3不再作为ADC，而是作为串口发送母线电压数据 */
+void gpio_config_uart(void);
 
 #endif /* GPIO_H */

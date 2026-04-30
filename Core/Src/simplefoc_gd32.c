@@ -13,8 +13,8 @@ extern uint32_t SystemCoreClock;
 static void gd32_gpio_config_af(uint32_t port, uint32_t pin);
 static void gd32_gpio_config_adc(uint32_t port, uint32_t pin);
 static uint32_t gd32_calculate_arr(uint32_t freq);
-static void gd32_adc_init(void);
-static uint16_t gd32_adc_read_polling(uint32_t channel);
+uint16_t gd32_adc_read_polling(uint32_t channel);
+uint16_t gd32_adc_read_polling(uint32_t channel);
 
 /* 静态变量 ---------------------------------------------------------------*/
 static GD32DriverParams g_driver_params;
@@ -70,7 +70,7 @@ static uint32_t gd32_calculate_arr(uint32_t freq)
 /* 公共接口实现 ------------------------------------------------------------*/
 
 /*!
-    \brief      配置TIMER1 6路互补PWM
+    \brief      配置TIMER0 6路互补PWM
     \param[in]  pwm_frequency: PWM频率（Hz）
     \param[in]  dead_zone: 死区时间比例 [0, 1]
     \param[in]  pins: 6个PWM引脚
@@ -86,30 +86,32 @@ void* _configure6PWM(long pwm_frequency, float dead_zone,
     timer_break_parameter_struct timer_breakpara;
 
     /* 使能定时器和GPIO时钟 */
-    rcu_periph_clock_enable(RCU_TIMER1);
+    rcu_periph_clock_enable(RCU_TIMER0);
     rcu_periph_clock_enable(RCU_GPIOA);
     rcu_periph_clock_enable(RCU_GPIOB);
     rcu_periph_clock_enable(RCU_AF);
 
-    /* 配置PWM输出引脚 */
-    gd32_gpio_config_af(GPIOA, PWM_PH_A_HIGH);  /* PA8 */
-    gd32_gpio_config_af(GPIOB, PWM_PH_A_LOW);   /* PB13 */
-    gd32_gpio_config_af(GPIOA, PWM_PH_B_HIGH);  /* PA9 */
-    gd32_gpio_config_af(GPIOB, PWM_PH_B_LOW);   /* PB14 */
-    gd32_gpio_config_af(GPIOA, PWM_PH_C_HIGH);  /* PA10 */
-    gd32_gpio_config_af(GPIOB, PWM_PH_C_LOW);   /* PB15 */
+    /* 配置PWM输出引脚 - TIMER0 高级定时器
+       High side: PA8 (CH0), PA9 (CH1), PA10 (CH2)
+       Low side ON gates: PA7 (CH0_ON), PB0 (CH1_ON), PB1 (CH2_ON) */
+    gd32_gpio_config_af(GPIOA, PWM_PH_A_HIGH);  /* PA8 - TIMER0_CH0 */
+    gd32_gpio_config_af(GPIOA, PWM_PH_A_LOW);   /* PA7 - TIMER0_CH0_ON */
+    gd32_gpio_config_af(GPIOA, PWM_PH_B_HIGH);  /* PA9 - TIMER0_CH1 */
+    gd32_gpio_config_af(GPIOB, PWM_PH_B_LOW);   /* PB0 - TIMER0_CH1_ON */
+    gd32_gpio_config_af(GPIOA, PWM_PH_C_HIGH);  /* PA10 - TIMER0_CH2 */
+    gd32_gpio_config_af(GPIOB, PWM_PH_C_LOW);   /* PB1 - TIMER0_CH2_ON */
 
-    /* 复位TIMER1 */
-    timer_deinit(TIMER1);
+    /* 复位TIMER0 */
+    timer_deinit(TIMER0);
 
-    /* 配置TIMER1基础参数 */
+    /* 配置TIMER0基础参数 */
     timer_initpara.prescaler         = 0;
     timer_initpara.alignedmode       = TIMER_COUNTER_EDGE;
     timer_initpara.counterdirection  = TIMER_COUNTER_UP;
     timer_initpara.period            = gd32_calculate_arr(pwm_frequency);
     timer_initpara.clockdivision     = TIMER_CKDIV_DIV1;
     timer_initpara.repetitioncounter = 0;
-    timer_init(TIMER1, &timer_initpara);
+    timer_init(TIMER0, &timer_initpara);
 
     /* 配置通道输出参数 - 互补PWM模式 */
     timer_ocintpara.ocpolarity   = TIMER_OC_POLARITY_HIGH;
@@ -120,22 +122,22 @@ void* _configure6PWM(long pwm_frequency, float dead_zone,
     timer_ocintpara.ocnidlestate = TIMER_OCN_IDLE_STATE_LOW;
 
     /* 配置三个通道 */
-    timer_channel_output_config(TIMER1, TIMER_CH_1, &timer_ocintpara);
-    timer_channel_output_config(TIMER1, TIMER_CH_2, &timer_ocintpara);
-    timer_channel_output_config(TIMER1, TIMER_CH_3, &timer_ocintpara);
+    timer_channel_output_config(TIMER0, TIMER_CH_0, &timer_ocintpara);
+    timer_channel_output_config(TIMER0, TIMER_CH_1, &timer_ocintpara);
+    timer_channel_output_config(TIMER0, TIMER_CH_2, &timer_ocintpara);
 
     /* 配置各通道PWM模式和脉冲值 */
-    timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_1, 0);
-    timer_channel_output_mode_config(TIMER1, TIMER_CH_1, TIMER_OC_MODE_PWM0);
-    timer_channel_output_shadow_config(TIMER1, TIMER_CH_1, TIMER_OC_SHADOW_DISABLE);
+    timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_0, 0);
+    timer_channel_output_mode_config(TIMER0, TIMER_CH_0, TIMER_OC_MODE_PWM0);
+    timer_channel_output_shadow_config(TIMER0, TIMER_CH_0, TIMER_OC_SHADOW_DISABLE);
 
-    timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_2, 0);
-    timer_channel_output_mode_config(TIMER1, TIMER_CH_2, TIMER_OC_MODE_PWM0);
-    timer_channel_output_shadow_config(TIMER1, TIMER_CH_2, TIMER_OC_SHADOW_DISABLE);
+    timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_1, 0);
+    timer_channel_output_mode_config(TIMER0, TIMER_CH_1, TIMER_OC_MODE_PWM0);
+    timer_channel_output_shadow_config(TIMER0, TIMER_CH_1, TIMER_OC_SHADOW_DISABLE);
 
-    timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_3, 0);
-    timer_channel_output_mode_config(TIMER1, TIMER_CH_3, TIMER_OC_MODE_PWM0);
-    timer_channel_output_shadow_config(TIMER1, TIMER_CH_3, TIMER_OC_SHADOW_DISABLE);
+    timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_2, 0);
+    timer_channel_output_mode_config(TIMER0, TIMER_CH_2, TIMER_OC_MODE_PWM0);
+    timer_channel_output_shadow_config(TIMER0, TIMER_CH_2, TIMER_OC_SHADOW_DISABLE);
 
     /* 配置死区和断路功能 */
     timer_break_struct_para_init(&timer_breakpara);
@@ -143,23 +145,23 @@ void* _configure6PWM(long pwm_frequency, float dead_zone,
     timer_breakpara.breakpolarity = TIMER_BREAK_POLARITY_LOW;
     timer_breakpara.outputautostate = TIMER_OUTAUTO_ENABLE;
     timer_breakpara.breakstate = TIMER_BREAK_ENABLE;
-    timer_break_config(TIMER1, &timer_breakpara);
+    timer_break_config(TIMER0, &timer_breakpara);
 
     /* 使能主输出 */
-    timer_primary_output_config(TIMER1, ENABLE);
+    timer_primary_output_config(TIMER0, ENABLE);
 
     /* 使能自动重载 */
-    timer_auto_reload_shadow_enable(TIMER1);
+    timer_auto_reload_shadow_enable(TIMER0);
 
     /* 保存参数 */
-    g_driver_params.timer_periph = TIMER1;
+    g_driver_params.timer_periph = TIMER0;
     g_driver_params.pwm_frequency = pwm_frequency;
     g_driver_params.dead_zone = dead_zone;
     g_driver_params.period = timer_initpara.period;
     g_driver_params.num_channels = 6;
 
     /* 使能定时器 */
-    timer_enable(TIMER1);
+    timer_enable(TIMER0);
 
     return &g_driver_params;
 }
@@ -183,23 +185,23 @@ void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c,
 
     /* Phase A */
     if (phase_state[0] == PHASE_HI || phase_state[0] == PHASE_ON) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_1, pulse_a);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_0, pulse_a);
     } else if (phase_state[0] == PHASE_LO) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_1, 0);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_0, 0);
     }
 
     /* Phase B */
     if (phase_state[1] == PHASE_HI || phase_state[1] == PHASE_ON) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_2, pulse_b);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_1, pulse_b);
     } else if (phase_state[1] == PHASE_LO) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_2, 0);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_1, 0);
     }
 
     /* Phase C */
     if (phase_state[2] == PHASE_HI || phase_state[2] == PHASE_ON) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_3, pulse_c);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_2, pulse_c);
     } else if (phase_state[2] == PHASE_LO) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_3, 0);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_2, 0);
     }
 }
 
@@ -214,13 +216,13 @@ void gd32_set_pwm_duty(uint8_t phase, float duty_cycle)
     uint16_t channel;
 
     switch (phase) {
-        case 0: channel = TIMER_CH_1; break;
-        case 1: channel = TIMER_CH_2; break;
-        case 2: channel = TIMER_CH_3; break;
+        case 0: channel = TIMER_CH_0; break;
+        case 1: channel = TIMER_CH_1; break;
+        case 2: channel = TIMER_CH_2; break;
         default: return;
     }
 
-    timer_channel_output_pulse_value_config(TIMER1, channel, pulse);
+    timer_channel_output_pulse_value_config(TIMER0, channel, pulse);
 }
 
 /*!
@@ -231,10 +233,10 @@ void gd32_set_pwm_frequency(uint32_t freq_hz)
 {
     uint16_t new_period = gd32_calculate_arr(freq_hz);
 
-    timer_disable(TIMER1);
-    timer_autoreload_value_config(TIMER1, new_period);
+    timer_disable(TIMER0);
+    timer_autoreload_value_config(TIMER0, new_period);
     g_driver_params.period = new_period;
-    timer_enable(TIMER1);
+    timer_enable(TIMER0);
 }
 
 /*!
@@ -247,45 +249,85 @@ uint16_t gd32_get_timer_period(void)
 }
 
 /*!
-    \brief      ADC初始化配置
+    \brief      ADC基础初始化（双闭环模式使用）
+    \brief      仅初始化PA1用于VBUS采样
 */
-static void gd32_adc_init(void)
+void gd32_adc_basic_init(void)
 {
-    /* 使能ADC时钟 */
-    rcu_periph_clock_enable(RCU_ADC0);
+    /* 使能ADC1时钟 */
+    rcu_periph_clock_enable(RCU_ADC1);
+    rcu_periph_clock_enable(RCU_GPIOA);
+
+    /* 配置ADC时钟：APB2/8 = 9MHz @ 72MHz */
+    rcu_adc_clock_config(RCU_CKADC_CKAPB2_DIV8);
+
+    /* 配置PA1为模拟输入（VBUS） */
+    gd32_gpio_config_adc(GPIOA, GPIO_PIN_1);  /* PA1 - 母线电压V_BUS */
+
+    /* ADC复位 */
+    adc_deinit(ADC1);
+
+    /* ADC配置 */
+    adc_mode_config(ADC_MODE_FREE);          /* 独立模式 */
+    adc_data_alignment_config(ADC1, ADC_DATAALIGN_RIGHT);  /* 右对齐 */
+    adc_channel_length_config(ADC1, ADC_REGULAR_CHANNEL, 1U);  /* 规则组1个通道 */
+
+    /* 禁用外部触发 */
+    adc_external_trigger_config(ADC1, ADC_REGULAR_CHANNEL, ADC0_1_2_EXTTRIG_REGULAR_NONE);
+
+    /* 使能ADC */
+    adc_enable(ADC1);
+    delay_1ms(1U);
+
+    /* ADC校准 */
+    adc_calibration_enable(ADC1);
+}
+
+/*!
+    \brief      ADC完整初始化（三闭环模式使用）
+    \brief      初始化PA1-6全部ADC通道用于电流和电压采样
+*/
+void gd32_adc_full_init(void)
+{
+    /* 使能ADC1时钟 */
+    rcu_periph_clock_enable(RCU_ADC1);
     rcu_periph_clock_enable(RCU_GPIOA);
     rcu_periph_clock_enable(RCU_GPIOB);
 
     /* 配置ADC时钟：APB2/8 = 9MHz @ 72MHz */
     rcu_adc_clock_config(RCU_CKADC_CKAPB2_DIV8);
 
-    /* 配置ADC引脚为模拟输入 */
-    gd32_gpio_config_adc(GPIOA, GPIO_PIN_1);  /* PA1 - 电流采样I_A */
-    gd32_gpio_config_adc(GPIOA, GPIO_PIN_2);  /* PA2 - 电流采样I_B */
-    gd32_gpio_config_adc(GPIOA, GPIO_PIN_3);  /* PA3 - 电流采样I_C */
+    /* 配置ADC引脚为模拟输入 - 按readme-claude.md分配
+       PA2: I_A (low-side current)
+       PA3: I_B (low-side current)
+       PA4: V_A (phase voltage)
+       PA5: V_B (phase voltage)
+       PA6: V_C (phase voltage)
+       PA1: VBUS (bus voltage) */
+    gd32_gpio_config_adc(GPIOA, GPIO_PIN_2);  /* PA2 - 电流采样I_A */
+    gd32_gpio_config_adc(GPIOA, GPIO_PIN_3);  /* PA3 - 电流采样I_B */
     gd32_gpio_config_adc(GPIOA, GPIO_PIN_4);  /* PA4 - 相电压V_A */
     gd32_gpio_config_adc(GPIOA, GPIO_PIN_5);  /* PA5 - 相电压V_B */
     gd32_gpio_config_adc(GPIOA, GPIO_PIN_6);  /* PA6 - 相电压V_C */
-    gd32_gpio_config_adc(GPIOA, GPIO_PIN_7);  /* PA7 - 母线电压V_BUS */
-    gd32_gpio_config_adc(GPIOB, GPIO_PIN_0);  /* PB0 - 温度传感器 */
+    gd32_gpio_config_adc(GPIOA, GPIO_PIN_1);  /* PA1 - 母线电压V_BUS */
 
     /* ADC复位 */
-    adc_deinit(ADC0);
+    adc_deinit(ADC1);
 
     /* ADC配置 */
     adc_mode_config(ADC_MODE_FREE);          /* 独立模式 */
-    adc_data_alignment_config(ADC0, ADC_DATAALIGN_RIGHT);  /* 右对齐 */
-    adc_channel_length_config(ADC0, ADC_REGULAR_CHANNEL, 1U);  /* 规则组1个通道 */
+    adc_data_alignment_config(ADC1, ADC_DATAALIGN_RIGHT);  /* 右对齐 */
+    adc_channel_length_config(ADC1, ADC_REGULAR_CHANNEL, 1U);  /* 规则组1个通道 */
 
     /* 禁用外部触发 */
-    adc_external_trigger_config(ADC0, ADC_REGULAR_CHANNEL, ADC0_1_2_EXTTRIG_REGULAR_NONE);
+    adc_external_trigger_config(ADC1, ADC_REGULAR_CHANNEL, ADC0_1_2_EXTTRIG_REGULAR_NONE);
 
     /* 使能ADC */
-    adc_enable(ADC0);
+    adc_enable(ADC1);
     delay_1ms(1U);
 
     /* ADC校准 */
-    adc_calibration_enable(ADC0);
+    adc_calibration_enable(ADC1);
 }
 
 /*!
@@ -293,22 +335,22 @@ static void gd32_adc_init(void)
     \param[in]  channel: ADC通道号
     \retval     ADC值
 */
-static uint16_t gd32_adc_read_polling(uint32_t channel)
+uint16_t gd32_adc_read_polling(uint32_t channel)
 {
     /* 配置规则通道 */
-    adc_regular_channel_config(ADC0, 0, channel, 0);
+    adc_regular_channel_config(ADC1, 0, channel, 0);
 
     /* 启动ADC转换 */
-    adc_software_trigger_enable(ADC0, ADC_REGULAR_CHANNEL);
+    adc_software_trigger_enable(ADC1, ADC_REGULAR_CHANNEL);
 
     /* 等待转换完成 */
-    while (!adc_flag_get(ADC0, ADC_FLAG_EOC));
+    while (!adc_flag_get(ADC1, ADC_FLAG_EOC));
 
     /* 读取结果 */
-    uint16_t value = adc_regular_data_read(ADC0);
+    uint16_t value = adc_regular_data_read(ADC1);
 
     /* 清除标志 */
-    adc_flag_clear(ADC0, ADC_FLAG_EOC);
+    adc_flag_clear(ADC1, ADC_FLAG_EOC);
 
     return value;
 }
@@ -323,14 +365,14 @@ void* _configureADCLowSide(const void *driver_params,
                            const int pinA, const int pinB, const int pinC)
 {
     /* 初始化ADC */
-    gd32_adc_init();
+    gd32_adc_full_init();
 
     /* 保存参数 */
     g_current_sense_params.pins[0] = pinA;
     g_current_sense_params.pins[1] = pinB;
     g_current_sense_params.pins[2] = pinC;
     g_current_sense_params.adc_voltage_conv = GD32_ADC_VOLTAGE / GD32_ADC_RESOLUTION;
-    g_current_sense_params.adc_periph = ADC0;
+    g_current_sense_params.adc_periph = ADC1;
 
     return &g_current_sense_params;
 }
@@ -345,14 +387,14 @@ void* _configureADCInline(const void *driver_params,
                          const int pinA, const int pinB, const int pinC)
 {
     /* 初始化ADC */
-    gd32_adc_init();
+    gd32_adc_full_init();
 
     /* 保存参数 */
     g_current_sense_params.pins[0] = pinA;
     g_current_sense_params.pins[1] = pinB;
     g_current_sense_params.pins[2] = pinC;
     g_current_sense_params.adc_voltage_conv = GD32_ADC_VOLTAGE / GD32_ADC_RESOLUTION;
-    g_current_sense_params.adc_periph = ADC0;
+    g_current_sense_params.adc_periph = ADC1;
 
     return &g_current_sense_params;
 }
@@ -395,7 +437,7 @@ float _readADCVoltageLowSide(const int pinA, const void* cs_params)
 void _startADC3PinConversionLowSide(void)
 {
     /* 启动软件触发转换 */
-    adc_software_trigger_enable(ADC0, ADC_REGULAR_CHANNEL);
+    adc_software_trigger_enable(ADC1, ADC_REGULAR_CHANNEL);
 }
 
 /*!
@@ -413,7 +455,7 @@ void* _driverSyncLowSide(void* driver_params, void* cs_params)
 }
 
 /*!
-    \brief      配置输入捕获（TIM2_CH1 - PA0）
+    \brief      配置输入捕获（TIM2_CH0 - PA0）用于DShot输入
     \param[in]  pinA: 引脚号
     \retval     输入捕获参数指针
 */
@@ -427,7 +469,7 @@ void* _configureInputCapture(const int pinA)
     rcu_periph_clock_enable(RCU_GPIOA);
     rcu_periph_clock_enable(RCU_AF);
 
-    /* 配置PA0为TIM2_CH1复用输入 */
+    /* 配置PA0为TIM2_CH0复用输入（DShot信号） */
     gpio_init(GPIOA, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_0);
 
     /* 复位TIM2 */
@@ -448,13 +490,14 @@ void* _configureInputCapture(const int pinA)
     timer_icintpara.icprescaler = TIMER_IC_PSC_DIV1;
     timer_icintpara.icfilter    = 0;
 
-    timer_input_capture_config(TIMER2, TIMER_CH_1, &timer_icintpara);
+    /* 配置CH0用于DShot捕获 */
+    timer_input_capture_config(TIMER2, TIMER_CH_0, &timer_icintpara);
 
     /* 使能TIM2 */
     timer_enable(TIMER2);
 
     g_input_capture_params.timer_periph = TIMER2;
-    g_input_capture_params.capture_channel = TIMER_CH_1;
+    g_input_capture_params.capture_channel = TIMER_CH_0;
 
     return &g_input_capture_params;
 }
@@ -465,7 +508,7 @@ void* _configureInputCapture(const int pinA)
 */
 uint16_t gd32_get_input_capture(void)
 {
-    return (uint16_t)TIMER_CH1CV(TIMER2);
+    return (uint16_t)TIMER_CH0CV(TIMER2);
 }
 
 /*!
@@ -473,7 +516,7 @@ uint16_t gd32_get_input_capture(void)
 */
 void gd32_enable_pwm(void)
 {
-    timer_enable(TIMER1);
+    timer_enable(TIMER0);
 }
 
 /*!
@@ -481,7 +524,7 @@ void gd32_enable_pwm(void)
 */
 void gd32_disable_pwm(void)
 {
-    timer_disable(TIMER1);
+    timer_disable(TIMER0);
 }
 
 /*!
@@ -503,11 +546,13 @@ void gd32_delay_microseconds(uint32_t us)
 */
 void gd32_hardware_init(void)
 {
-    /* 配置默认6路PWM */
+    /* 配置默认6路PWM - TIMER0
+       High side: PA8, PA9, PA10
+       Low side ON gates: PA7, PB0, PB1 */
     _configure6PWM(25000, 0.05f,
-                   (int)GPIO_PIN_8, (int)GPIO_PIN_13,
-                   (int)GPIO_PIN_9, (int)GPIO_PIN_14,
-                   (int)GPIO_PIN_10, (int)GPIO_PIN_15);
+                   (int)GPIO_PIN_8, (int)GPIO_PIN_7,    /* A: PA8, PA7 */
+                   (int)GPIO_PIN_9, (int)GPIO_PIN_0,    /* B: PA9, PB0 */
+                   (int)GPIO_PIN_10, (int)GPIO_PIN_1);  /* C: PA10, PB1 */
 }
 
 /*!
@@ -589,33 +634,33 @@ void gd32_input_capture_init(void)
 }
 
 /*!
-    \brief      配置ADC同步采样（TIM1_TRGO触发插入转换）
+    \brief      配置ADC同步采样（TIM0_TRGO触发插入转换）
     \retval     无
-    \note       TIM1的TRGO信号触发ADC插入转换
+    \note       TIM0的TRGO信号触发ADC1插入转换
                用于FOC电流采样同步
 */
 void gd32_adc_sync_init(void)
 {
     /* 配置插入通道长度（3个通道用于电流采样） */
-    adc_channel_length_config(ADC0, ADC_INSERTED_CHANNEL, 3U);
+    adc_channel_length_config(ADC1, ADC_INSERTED_CHANNEL, 3U);
 
-    /* 配置插入通道序列
-       插入通道0: PA1 (I_A) - ADC_CHANNEL_1
-       插入通道1: PA2 (I_B) - ADC_CHANNEL_2
-       插入通道2: PA3 (I_C) - ADC_CHANNEL_3 */
-    adc_inserted_channel_config(ADC0, 0, ADC_CHANNEL_1, 0);
-    adc_inserted_channel_config(ADC0, 1, ADC_CHANNEL_2, 0);
-    adc_inserted_channel_config(ADC0, 2, ADC_CHANNEL_3, 0);
+    /* 配置插入通道序列 - 按readme-claude.md分配
+       插入通道0: PA2 (I_A) - ADC_CHANNEL_2
+       插入通道1: PA3 (I_B) - ADC_CHANNEL_3
+       插入通道2: PA4 (V_A) - ADC_CHANNEL_4 (或用于过流检测) */
+    adc_inserted_channel_config(ADC1, 0, ADC_CHANNEL_2, 0);
+    adc_inserted_channel_config(ADC1, 1, ADC_CHANNEL_3, 0);
+    adc_inserted_channel_config(ADC1, 2, ADC_CHANNEL_4, 0);
 
-    /* 配置插入组外部触发源为TIM1_TRGO */
-    adc_external_trigger_config(ADC0, ADC_INSERTED_CHANNEL, ADC0_1_EXTTRIG_INSERTED_T1_TRGO);
+    /* 配置插入组外部触发源为TIM0_TRGO */
+    adc_external_trigger_config(ADC1, ADC_INSERTED_CHANNEL, ADC0_1_EXTTRIG_INSERTED_T0_TRGO);
 
     /* 使能ADC */
-    adc_enable(ADC0);
+    adc_enable(ADC1);
     delay_1ms(1U);
 
     /* ADC校准 */
-    adc_calibration_enable(ADC0);
+    adc_calibration_enable(ADC1);
 }
 
 /*!
@@ -626,27 +671,28 @@ void gd32_adc_sync_init(void)
 void gd32_adc_read_all(GD32ADCSamples* samples)
 {
     /* 读取插入组数据（12位ADC，右对齐） */
-    samples->phase_a_current = adc_inserted_data_read(ADC0, 0);
-    samples->phase_b_current = adc_inserted_data_read(ADC0, 1);
-    samples->phase_c_current = adc_inserted_data_read(ADC0, 2);
+    samples->phase_a_current = adc_inserted_data_read(ADC1, 0);
+    samples->phase_b_current = adc_inserted_data_read(ADC1, 1);
+    samples->phase_c_current = adc_inserted_data_read(ADC1, 2);
 }
 
 /*!
-    \brief      配置比较器用于BEMF检测（简化版）
+    \brief      配置比较器/BEMF检测（TIM3通道）
     \retval     无
-    \note       配置PB1/PB2/PB10作为BEMF检测引脚
-               注意：GD32F103内置比较器，需确认型号支持
+    \note       配置PB7/PB8/PB9作为TIM3输入用于BEMF检测
+               PB7=TIMER3_CH0, PB8=TIMER3_CH1, PB9=TIMER3_CH2
 */
 void gd32_comp_init(void)
 {
-    /* 使能SYSCFG时钟 */
+    /* 使能SYSCFG和GPIOB时钟 */
     rcu_periph_clock_enable(RCU_CFG0);
-
-    /* 配置PB1/PB2/PB10为模拟输入（BEMF检测） */
     rcu_periph_clock_enable(RCU_GPIOB);
-    gpio_init(GPIOB, GPIO_MODE_AIN, GPIO_OSPEED_50MHZ, GPIO_PIN_1);
-    gpio_init(GPIOB, GPIO_MODE_AIN, GPIO_OSPEED_50MHZ, GPIO_PIN_2);
-    gpio_init(GPIOB, GPIO_MODE_AIN, GPIO_OSPEED_50MHZ, GPIO_PIN_10);
+    rcu_periph_clock_enable(RCU_AF);
+
+    /* 配置PB7/PB8/PB9为TIM3复用功能输入（BEMF检测） */
+    gpio_init(GPIOB, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_7);   /* TIM3_CH0 */
+    gpio_init(GPIOB, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_8);   /* TIM3_CH1 */
+    gpio_init(GPIOB, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_9);   /* TIM3_CH2 */
 }
 
 /* 六步换相相关变量 ---------------------------------------------------*/
@@ -704,25 +750,25 @@ void gd32_commutation_step(uint8_t step)
     if (states[0] == PHASE_HI) {
         gd32_set_pwm_duty(0, 0.5f);
     } else if (states[0] == PHASE_LO) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_1, g_driver_params.period);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_0, g_driver_params.period);
     } else {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_1, 0);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_0, 0);
     }
 
     if (states[1] == PHASE_HI) {
         gd32_set_pwm_duty(1, 0.5f);
     } else if (states[1] == PHASE_LO) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_2, g_driver_params.period);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_1, g_driver_params.period);
     } else {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_2, 0);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_1, 0);
     }
 
     if (states[2] == PHASE_HI) {
         gd32_set_pwm_duty(2, 0.5f);
     } else if (states[2] == PHASE_LO) {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_3, g_driver_params.period);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_2, g_driver_params.period);
     } else {
-        timer_channel_output_pulse_value_config(TIMER1, TIMER_CH_3, 0);
+        timer_channel_output_pulse_value_config(TIMER0, TIMER_CH_2, 0);
     }
 }
 
@@ -780,4 +826,79 @@ void gd32_bemf_commutation(uint8_t bemf_a, uint8_t bemf_b, uint8_t bemf_c)
         gd32_advance_commutation();
     }
     /* 否则保持当前状态 */
+}
+
+/*!
+    \brief      初始化USART2用于VBUS数据发送
+    \param[in]  baudrate: 波特率（如115200）
+    \param[out] 无
+    \retval     无
+    \note       双闭环模式下调用，用于通过USART2发送母线电压数据
+*/
+void gd32_uart_init(uint32_t baudrate)
+{
+    /* 使能USART2时钟 */
+    rcu_periph_clock_enable(RCU_USART2);
+
+    /* 配置USART2参数 */
+    usart_deinit(USART2);
+    usart_baudrate_set(USART2, baudrate);
+    usart_word_length_set(USART2, USART_WL_8BIT);
+    usart_stop_bit_set(USART2, USART_STB_1BIT);
+    usart_parity_config(USART2, USART_PM_NONE);
+    usart_receive_config(USART2, USART_RECEIVE_ENABLE);
+    usart_transmit_config(USART2, USART_TRANSMIT_ENABLE);
+    usart_enable(USART2);
+}
+
+/*!
+    \brief      通过USART2发送VBUS电压数据
+    \param[in]  vbus_voltage: 母线电压值（伏特）
+    \param[out] 无
+    \retval     无
+    \note       发送格式: "VBUS:12.34V\r\n"
+*/
+void gd32_uart_vbus_send(float vbus_voltage)
+{
+    /* 手动格式化VBUS数据为字符串 - 避免使用snprintf减小代码大小 */
+    char buffer[16];
+    uint16_t vbus_int = (uint16_t)vbus_voltage;
+    uint16_t vbus_frac = (uint16_t)((vbus_voltage - (float)vbus_int) * 100.0f);
+
+    /* 构建字符串: "VBUS:XX.XXV\r\n" */
+    buffer[0] = 'V';
+    buffer[1] = 'B';
+    buffer[2] = 'U';
+    buffer[3] = 'S';
+    buffer[4] = ':';
+    buffer[5] = '0' + (char)(vbus_int / 10);
+    buffer[6] = '0' + (char)(vbus_int % 10);
+    buffer[7] = '.';
+    buffer[8] = '0' + (char)(vbus_frac / 10);
+    buffer[9] = '0' + (char)(vbus_frac % 10);
+    buffer[10] = 'V';
+    buffer[11] = '\r';
+    buffer[12] = '\n';
+    buffer[13] = '\0';
+
+    const char *p = buffer;
+    while (*p) {
+        usart_data_transmit(USART2, (uint8_t)*p++);
+        while (USART_STAT_TBE == (USART_STAT(USART2) & USART_STAT_TBE)) {
+            /* 等待发送完成 */
+        }
+    }
+}
+
+/*!
+    \brief      读取母线电压ADC值
+    \param[in]  无
+    \param[out] 无
+    \retval     母线电压值（伏特）
+    \note       通过ADC1_CHANNEL_1 (PA1) 读取母线电压
+*/
+float gd32_adc_read_vbus(void)
+{
+    uint16_t adc_value = gd32_adc_read_polling(ADC_CHANNEL_1); /* PA1 */
+    return (float)adc_value * g_current_sense_params.adc_voltage_conv;
 }

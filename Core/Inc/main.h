@@ -52,7 +52,21 @@ extern void key_config(key_mode_enum mode);
 extern void delay_1ms(uint32_t count);
 
 /* LED指示灯控制宏定义 - 用于状态显示 */
-#define LED_RUN()         gpio_toggle_level(0)   /* PA0闪烁,表示系统运行 */
+#define LED_RUN()         gpio_toggle_level(0)   /* PB9闪烁,表示系统运行 */
+
+/* 控制模式枚举定义 */
+typedef enum {
+    CONTROL_MODE_TORQUE_CURRENT = 0,  /*!< 三闭环：位置-速度-电流(ADC采样) */
+    CONTROL_MODE_VELOCITY = 1         /*!< 双闭环：位置-速度(UART发送VBUS) */
+} ControlMode_TypeDef;
+
+/* 控制模式相关函数声明 */
+extern ControlMode_TypeDef get_control_mode(void);
+extern void set_control_mode(ControlMode_TypeDef mode);
+
+/* UART VBUS发送函数声明 */
+extern void gd32_uart_vbus_send(float vbus_voltage);
+extern float gd32_adc_read_vbus(void);
 
 /* 主函数声明 */
 int main(void);

@@ -8,23 +8,34 @@
 #include "tle5012b.h"
 #include "gd32f10x.h"
 
-/* SPI片选GPIO定义 */
+/* SPI0引脚定义 - 按readme-claude.md分配
+   PA15: NSS (软件控制CS)
+   PB3:  SCK
+   PB4:  MISO
+   PB5:  MOSI (备用) */
 #define TLE5012B_CS_PORT  GPIOA
-#define TLE5012B_CS_PIN   GPIO_PIN_4
+#define TLE5012B_CS_PIN   GPIO_PIN_15
 
 /*!
     \brief      初始化SPI0
 */
 static void spi0_init(void)
 {
-    /* 使能GPIOA和SPI0时钟 */
+    /* 使能GPIOA/GPIOB和SPI0时钟 */
     rcu_periph_clock_enable(RCU_GPIOA);
+    rcu_periph_clock_enable(RCU_GPIOB);
     rcu_periph_clock_enable(RCU_SPI0);
     rcu_periph_clock_enable(RCU_AF);
 
-    /* 配置PA4=CS(推挽输出), PA5=SCK, PA6=MISO */
-    gpio_init(GPIOA, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, TLE5012B_CS_PIN);
-    gpio_init(GPIOA, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_5 | GPIO_PIN_6);
+    /* 配置SPI0引脚:
+       PA15 = NSS (软件控制CS，推挽输出)
+       PB3  = SCK (复用推挽输出)
+       PB4  = MISO (复用推挽输出)
+       PB5  = MOSI (复用推挽输出，备用) */
+    gpio_init(GPIOA, GPIO_MODE_OUT_PP, GPIO_OSPEED_50MHZ, TLE5012B_CS_PIN);  /* PA15 - CS */
+    gpio_init(GPIOB, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_3);         /* PB3 - SCK */
+    gpio_init(GPIOB, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_4);         /* PB4 - MISO */
+    gpio_init(GPIOB, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, GPIO_PIN_5);         /* PB5 - MOSI */
 
     /* 配置SPI0: Mode 3, 8-bit, 半双工 */
     spi_parameter_struct spi_initpara;
